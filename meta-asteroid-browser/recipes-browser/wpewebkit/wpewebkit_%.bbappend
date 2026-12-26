@@ -5,7 +5,14 @@
 # woff2, avif, jpegxl, wpe-platform + wayland); drop the rest below.
 PACKAGECONFIG:remove = "accessibility gamepad speech-synthesis \
     spellcheck webdriver sysprof libbacktrace mediastream \
-    wpe-platform-drm wpe-platform-headless wpe-legacy-api"
+    wpe-platform-drm wpe-legacy-api"
+# Headless stays on for the x86 emulator guest only: without Virgil3D
+# its Mesa has no DRM EGL device, so WPE display init has no software
+# fallback and no page can render. Real watches are arm and display
+# through the Wayland platform, so keep headless trimmed there --
+# the qemuarm engine build stays exactly as already built.
+PACKAGECONFIG:remove:arm = " wpe-platform-headless"
+PACKAGECONFIG:remove:aarch64 = " wpe-platform-headless"
 PACKAGECONFIG:append = " qtwpe geolocation encryptedmedia"
 # wpewebkit 2.54.5 do_configure requires gstreamer-mpegts-1.0
 # (GSTREAMER_MPEGTS_LIBRARIES) with mediasource/video enabled.
