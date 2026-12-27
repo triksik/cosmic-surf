@@ -2,8 +2,7 @@
  * AsteroidOS browser shell (draft, 2026-12-16).
  *
  * UI built from qml-asteroid / asteroid-launcher patterns, not
- * generic mobile-browser chrome (Achraf rejected the first
- * pill/card design as not AsteroidOS-looking):
+ * generic mobile-browser chrome:
  *  - Application FlatMesh background (#222222 center -> #000000),
  *    same colors the launcher panels use.
  *  - Start and address screens are AsteroidOS list pages:
