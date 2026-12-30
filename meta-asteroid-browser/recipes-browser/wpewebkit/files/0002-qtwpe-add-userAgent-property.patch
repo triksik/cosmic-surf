@@ -34,13 +34,13 @@ after creation (the normal QML pattern) are unaffected.
 Upstream-Status: Pending
 
 ---
- Source/WebKit/UIProcess/API/qt/WPEQtView.h | 38 ++++++++++++++++++++++
+ Source/WebKit/UIProcess/API/wpe/qt6/WPEQtView.h | 38 ++++++++++++++++++++++
  1 file changed, 38 insertions(+)
 
-diff --git a/Source/WebKit/UIProcess/API/qt/WPEQtView.h b/Source/WebKit/UIProcess/API/qt/WPEQtView.h
+diff --git a/Source/WebKit/UIProcess/API/wpe/qt6/WPEQtView.h b/Source/WebKit/UIProcess/API/wpe/qt6/WPEQtView.h
 index ad2ca24..f36f4e3 100644
---- a/Source/WebKit/UIProcess/API/qt/WPEQtView.h
-+++ b/Source/WebKit/UIProcess/API/qt/WPEQtView.h
+--- a/Source/WebKit/UIProcess/API/wpe/qt6/WPEQtView.h
++++ b/Source/WebKit/UIProcess/API/wpe/qt6/WPEQtView.h
 @@ -43,6 +43,7 @@ class QT_WPE_EXPORT WPEQtView : public QQuickItem {
      Q_PROPERTY(QString title READ title NOTIFY titleChanged)
      Q_PROPERTY(bool canGoBack READ canGoBack NOTIFY loadingChanged)
