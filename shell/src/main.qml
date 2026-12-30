@@ -3,6 +3,7 @@
  *
  * UI built from qml-asteroid / asteroid-launcher patterns, not
  * generic mobile-browser chrome:
+ *
  *  - Application FlatMesh background (#222222 center -> #000000),
  *    same colors the launcher panels use.
  *  - Start and address screens are AsteroidOS list pages:
@@ -47,8 +48,11 @@
  * status (WPEView.LoadStarted/Stopped/Succeeded/FailedStatus)
  * and errorString — that is the load-failed path, used below
  * for the offline/error page. NOT exposed: zoom, find-in-page,
- * user agent, settings/context/cache objects, new-window
- * handling, scroll position, favicon. Settings are hardcoded
+ * settings/context/cache objects, new-window
+ * handling, scroll position, favicon. (userAgent is the one
+ * exception: added by carried patch
+ * 0002-qtwpe-add-userAgent-property.patch, used below.)
+ * Settings are otherwise hardcoded
  * in createWebView() (enable-developer-extras only); webView()
  * returns a raw C++ pointer, unusable from QML. Zoom below is
  * therefore CSS zoom via the exposed runJavaScript(), labelled
@@ -61,7 +65,6 @@
  */
 import QtQuick
 import Qt.labs.settings
-import QtQuick.VirtualKeyboard.Settings
 import org.asteroid.controls
 import org.asteroid.utils
 import org.asteroid.webview
@@ -95,7 +98,25 @@ Application {
         property string historyJson: "[]"
         property string bookmarksJson: "[]"
         property real zoomFactor: 1.0
+        // User-agent override; empty = app.defaultUserAgent.
+        // No settings UI yet — this is the hook for one, and
+        // for testing a different UA without a rebuild.
+        property string userAgent: ""
     }
+
+    // Mobile UA by default, for every site: the engine's own
+    // default is an old desktop Safari string, which gets
+    // desktop layouts on a watch-sized screen and bounces
+    // mobile sites back to desktop (m.youtube.com did exactly
+    // that, 2026-12-28). The Mobile token is what sites key
+    // their small-screen layout off. Same family as the string
+    // proven in the emulator that day, minus the specific
+    // phone model it named. Bump the Chrome version as it
+    // ages; store.userAgent overrides without a rebuild.
+    readonly property string defaultUserAgent:
+        "Mozilla/5.0 (Linux; Android 13; Mobile) "
+        + "AppleWebKit/537.36 (KHTML, like Gecko) "
+        + "Chrome/120.0.0.0 Mobile Safari/537.36"
 
     // Offline/error state lives in AsteroidWebView (the
     // reusable wrapper this app consumes); these mirror it.
@@ -104,16 +125,35 @@ Application {
 
     property var history: []
     property var bookmarks: []
+    // Low-resource caps (broad, not device-tiered): a watch list
+    // page instantiates one ListItem+icon per entry, so history/
+    // bookmarks stay short and titles are truncated on record.
+    readonly property int historyCap: 20
+    readonly property int bookmarkCap: 30
+    property var keyboardStyleHolder: null
+    function ensureKeyboardStyle() {
+        if (keyboardStyleHolder)
+            return
+        // Loaded lazily on first address open, not at startup:
+        // importing VirtualKeyboard.Settings up front pulls the
+        // keyboard module into every launch, even restore-and-read.
+        // runscript also exports QT_VIRTUALKEYBOARD_STYLE=watch.
+        keyboardStyleHolder = Qt.createQmlObject(
+            'import QtQuick; import QtQuick.VirtualKeyboard.Settings;'
+            + ' QtObject { Component.onCompleted:'
+            + ' VirtualKeyboardSettings.styleName = "watch" }', app)
+    }
 
     function loadStore() {
         try { history = JSON.parse(store.historyJson) } catch (e) { history = [] }
         try { bookmarks = JSON.parse(store.bookmarksJson) } catch (e) { bookmarks = [] }
     }
 
-    function saveStore() {
-        store.historyJson = JSON.stringify(history)
-        store.bookmarksJson = JSON.stringify(bookmarks)
-    }
+    // Split writes: only the list that changed is serialized and
+    // synced to disk (Settings writes are file I/O on flash).
+    function saveHistory() { store.historyJson = JSON.stringify(history) }
+    function saveBookmarks() { store.bookmarksJson = JSON.stringify(bookmarks) }
+    function shortTitle(t) { return t.length > 80 ? t.substring(0, 80) : t }
 
     function normalize(input) {
         var s = input.trim()
@@ -139,8 +179,20 @@ Application {
     }
 
     function openAddress() {
+        ensureKeyboardStyle()
         if (!addressOpen)
             stack.push(addressPage)
+    }
+
+    // Find-in-page via the exposed runJavaScript (no engine API):
+    // window.find wraps around; zero extra UI objects beyond one
+    // address-page row that reuses the address field for the query.
+    function findInPage(query) {
+        if (isHome || query.trim() === "")
+            return
+        closeAddress()
+        web.runJavaScript("window.find(" + JSON.stringify(query.trim())
+                          + ", false, false, true)")
     }
 
     function closeAddress() {
@@ -152,8 +204,8 @@ Application {
     // runJavaScript() is the honest subset. Reapplied after
     // each successful load, persisted across launches.
     function applyZoom() {
-        if (isHome)
-            return
+        if (isHome || store.zoomFactor === 1.0)
+            return // default zoom needs no JS injection per load
         web.runJavaScript(
             "document.documentElement.style.zoom = "
             + JSON.stringify(String(store.zoomFactor)))
@@ -186,14 +238,18 @@ Application {
         if (isHome)
             return
         store.lastUrl = currentUrl
-        var entry = { title: web.title !== "" ? web.title : hostOf(currentUrl),
+        var entry = { title: shortTitle(web.title !== "" ? web.title
+                                                         : hostOf(currentUrl)),
                       url: currentUrl }
+        if (history.length > 0 && history[0].url === entry.url
+                && history[0].title === entry.title)
+            return // reload of same page: no list churn, no write
         var next = [entry]
-        for (var i = 0; i < history.length && next.length < 30; i++)
+        for (var i = 0; i < history.length && next.length < historyCap; i++)
             if (history[i].url !== entry.url)
                 next.push(history[i])
         history = next
-        saveStore()
+        saveHistory()
     }
 
     function isBookmarked(url) {
@@ -209,18 +265,19 @@ Application {
         if (isBookmarked(currentUrl)) {
             bookmarks = bookmarks.filter(function (b) { return b.url !== currentUrl })
         } else {
-            var next = [{ title: web.title !== "" ? web.title : hostOf(currentUrl),
+            var next = [{ title: shortTitle(web.title !== "" ? web.title
+                                                             : hostOf(currentUrl)),
                           url: currentUrl }]
-            for (var i = 0; i < bookmarks.length && next.length < 50; i++)
+            for (var i = 0; i < bookmarks.length && next.length < bookmarkCap; i++)
                 next.push(bookmarks[i])
             bookmarks = next
         }
-        saveStore()
+        saveBookmarks()
     }
 
     function clearHistory() {
         history = []
-        saveStore()
+        saveHistory()
     }
 
     Component.onCompleted: {
@@ -232,8 +289,10 @@ Application {
         // before any TextField can raise the keyboard. The
         // wrapper deliberately does not do this: style is a
         // process-global the host app owns.
-        VirtualKeyboardSettings.styleName = "watch"
         loadStore()
+        // Trim any oversized lists persisted by older builds.
+        if (history.length > historyCap) { history = history.slice(0, historyCap); saveHistory() }
+        if (bookmarks.length > bookmarkCap) { bookmarks = bookmarks.slice(0, bookmarkCap); saveBookmarks() }
         // Open-url entry point: an initial URL passed by
         // main.cpp (argv[1] via runscript/invoker) wins over
         // last-URL restore. Context properties are absent in
@@ -261,6 +320,10 @@ Application {
     AsteroidWebView {
         id: web
         anchors.fill: parent
+        // Declarative, before any real navigation, so the
+        // first load already carries it.
+        userAgent: store.userAgent !== "" ? store.userAgent
+                                          : app.defaultUserAgent
         url: "about:blank"
         chromeVisible: !app.isHome && !app.addressOpen
         onAddressRequested: app.openAddress()
@@ -287,7 +350,20 @@ Application {
 
         Item {
             visible: app.isHome
+            // Destroyed while browsing (Loader inactive): the start
+            // list + its bookmark/history Repeaters cost nothing
+            // during page rendering, the common case after restore.
+            Loader {
+                anchors.fill: parent
+                active: app.isHome
+                sourceComponent: startContent
+            }
+        }
+    }
 
+    Component {
+        id: startContent
+        Item {
             FlatMesh {
                 anchors.fill: parent
                 centerColor: "#222222"
@@ -366,6 +442,7 @@ Application {
         Item {
             property var pop
             property int depth: 0
+            property bool findMode: false
 
             FlatMesh {
                 anchors.fill: parent
@@ -410,9 +487,11 @@ Application {
                             width: parent.width - Dims.w(app.round ? 30 : 20)
                             height: Dims.h(13)
                             fontPixelSize: Dims.l(6)
-                            previewText: qsTr("example.org")
+                            previewText: findMode ? qsTr("find text")
+                                                  : qsTr("example.org")
                             inputMethodHints: Qt.ImhUrlCharactersOnly
-                            onEnterKeyClicked: app.openUrl(text)
+                            onEnterKeyClicked: findMode ? app.findInPage(text)
+                                                         : app.openUrl(text)
                             Component.onCompleted:
                                 text = app.isHome ? "" : app.currentUrl
                         }
@@ -440,6 +519,19 @@ Application {
                         onClicked: {
                             app.closeAddress()
                             web.goForward()
+                        }
+                    }
+                    ListItem {
+                        title: findMode ? qsTr("Find next") : qsTr("Find in page")
+                        iconName: "ios-search-outline"
+                        visible: !app.isHome
+                        onClicked: {
+                            if (findMode) {
+                                app.findInPage(urlField.text)
+                            } else {
+                                findMode = true
+                                urlField.text = ""
+                            }
                         }
                     }
                     ListItem {
@@ -516,7 +608,8 @@ Application {
                     width: Dims.l(16)
                     height: width
                     iconName: "ios-checkmark-circle-outline"
-                    onClicked: app.openUrl(urlField.text)
+                    onClicked: findMode ? app.findInPage(urlField.text)
+                                         : app.openUrl(urlField.text)
                 }
             }
         }

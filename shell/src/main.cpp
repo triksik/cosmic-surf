@@ -118,6 +118,11 @@ int main(int argc, char *argv[])
     if (!initialUrl.isEmpty() && view->rootObject())
         view->rootObject()->setProperty("initialUrl", initialUrl);
 
+    // Free scene-graph/GL resources while hidden (watch apps spend
+    // most time backgrounded); repaint on show is cheaper than
+    // holding textures/FBOs in RAM permanently.
+    view->setPersistentGraphics(false);
+    view->setPersistentSceneGraph(false);
     view->resize(app->primaryScreen()->size());
     view->show();
     return app->exec();
