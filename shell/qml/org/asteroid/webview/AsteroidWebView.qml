@@ -18,8 +18,8 @@
  * reload/stop/loadHtml/runJavaScript, and loadingChanged's
  * loadRequest (url/status/errorString) mapped to
  * loadStarted/loadSucceeded/loadFailed below. There is no
- * zoom, find-in-page, user-agent, settings/cache, new-window
- * or scroll API in the plugin — none is faked here. (CSS zoom
+ * zoom, find-in-page, settings/cache, new-window or scroll
+ * API in the plugin — none is faked here. (CSS zoom
  * via runJavaScript is possible; the browser app does that.)
  *
  * Broad by design: Dims sizing, round/square adaptation via
@@ -51,6 +51,18 @@ Item {
 
     // --- Public API ---
     property alias url: web.url
+    // User agent for every load from this view. Empty (the
+    // default) keeps the engine's own UA — an old desktop
+    // Safari string that earns desktop layouts and redirects
+    // away from mobile sites, so host apps on watch-sized
+    // screens should set a mobile UA. Set it declaratively,
+    // before navigating: it applies from the next load, and
+    // changing it does not reload the current page. Needs a
+    // qtwpe build with the userAgent property (carried patch
+    // 0002-qtwpe-add-userAgent-property.patch); on an older
+    // plugin this component fails to load, so wrapper and
+    // engine must ship together.
+    property alias userAgent: web.userAgent
     readonly property alias title: web.title
     readonly property alias loading: web.loading
     readonly property alias loadProgress: web.loadProgress
@@ -62,7 +74,7 @@ Item {
     // Show the built-in offline/error page on load failure.
     // Turn off to handle loadFailed yourself.
     property bool errorPageVisible: true
-    readonly property bool errorVisible: errorOverlay.visible
+    readonly property bool errorVisible: errorLoader.active
     readonly property string failedUrl: internal.failedUrl
     readonly property string errorString: internal.errorString
 
@@ -145,12 +157,22 @@ Item {
     // Dims.l(15) buttons, Dims.l(2) spacing, Dims.l(9) bottom
     // margin — glyph corners stay inside the inscribed circle
     // (checked numerically). Square gets Dims.l(18) buttons.
+    // Chrome and error page are Loaders: zero objects (icons,
+    // gradients, Flickable) exist until actually shown. Browsing
+    // is the steady state; the error page may never appear.
+    Loader {
+        anchors.fill: parent
+        active: root.chromeVisible && !errorLoader.active
+        sourceComponent: chromeComponent
+    }
+    Component {
+        id: chromeComponent
+        Item {
     Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: Dims.h(30)
-        visible: root.chromeVisible && !errorOverlay.visible
         gradient: Gradient {
             GradientStop { position: 0.0; color: "#00000000" }
             GradientStop { position: 0.2; color: "#55000000" }
@@ -164,7 +186,6 @@ Item {
         anchors.bottomMargin: root.round ? Dims.l(9)
                                          : Dims.iconButtonMargin
         spacing: Dims.l(root.round ? 2 : 5)
-        visible: root.chromeVisible && !errorOverlay.visible
 
         IconButton {
             width: Dims.l(root.round ? 15 : 18)
@@ -193,12 +214,17 @@ Item {
         }
     }
 
+        }
+    }
+
     // Load progress: thin white bar at the very top edge.
+    // Width quantized to 2% steps so progress ticks do not
+    // repaint the scene graph on every engine update.
     Rectangle {
         anchors.top: parent.top
         anchors.left: parent.left
         height: Math.max(2, Dims.l(0.8))
-        width: parent.width * Math.min(web.loadProgress, 100) / 100
+        width: parent.width * Math.floor(Math.min(web.loadProgress, 100) / 2) * 2 / 100
         color: "#FFFFFF"
         visible: root.chromeVisible && web.loading
     }
@@ -207,10 +233,16 @@ Item {
     // The usual case is simply no network (WLAN is a manual
     // ConnMan setup; nothing here turns it on). The engine's
     // errorString is shown as-is, no invented error codes.
-    Item {
-        id: errorOverlay
+    Loader {
+        id: errorLoader
         anchors.fill: parent
-        visible: root.errorPageVisible && internal.failedUrl !== ""
+        active: root.errorPageVisible && internal.failedUrl !== ""
+        sourceComponent: errorComponent
+    }
+    Component {
+        id: errorComponent
+    Item {
+        anchors.fill: parent
 
         FlatMesh {
             anchors.fill: parent
@@ -285,5 +317,6 @@ Item {
                 Item { width: parent.width; height: parent.width * 0.2 }
             }
         }
+    }
     }
 }
