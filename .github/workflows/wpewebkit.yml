@@ -159,7 +159,7 @@ jobs:
         run: |
           export LANG=en_US.UTF-8
           . layers/oe-core/oe-init-build-env build
-          bitbake -k wpewebkit
+          bitbake -k wpewebkit gstreamer1.0-libav gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad
 
       - name: Stop BitBake daemons before chunk 1 cache save
         if: always()
@@ -184,7 +184,7 @@ jobs:
         run: |
           export LANG=en_US.UTF-8
           . layers/oe-core/oe-init-build-env build
-          bitbake -k wpewebkit
+          bitbake -k wpewebkit gstreamer1.0-libav gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad
 
       - name: Stop BitBake daemons before final cache save
         if: always()
@@ -209,7 +209,7 @@ jobs:
         run: |
           export LANG=en_US.UTF-8
           . layers/oe-core/oe-init-build-env build
-          bitbake -k wpewebkit
+          bitbake -k wpewebkit gstreamer1.0-libav gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad
 
       - name: Stop BitBake daemons before chunk 3 cache save
         if: always()
