@@ -3,10 +3,13 @@
 # Onscreen keyboard: asteroid-virtualkeyboard's "watch" style
 # (declared package dependency). QT_IM_MODULE=qtvirtualkeyboard
 # already comes from the launcher/mapplauncherd config; the
-# style is selected here and again in-process via
-# VirtualKeyboardSettings in src/main.qml, since env
-# pass-through the invoker booster is unverified.
+# style is selected here and lazily in-process on first address
+# open (src/main.qml ensureKeyboardStyle), since env pass-through
+# the invoker booster is unverified.
 export QT_VIRTUALKEYBOARD_STYLE=watch
+# One malloc arena: glibc per-thread arenas waste RAM on many-core
+# SoCs and fragment the heap in a long-lived browser process.
+export MALLOC_ARENA_MAX=2
 
 # Open-url: invoker --single-instance drops arguments when an
 # instance is already running (it only raises the window), so
