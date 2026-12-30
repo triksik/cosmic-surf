@@ -1,0 +1,117 @@
+Subject: [PATCH] qtwpe: low-resource settings for watch-sized RAM
+
+WPEQtView hardcodes developer extras on and leaves the rest at
+desktop defaults. On a watch (512MB-1GB total) that keeps
+inspector machinery, prefetch/auditing, offline cache and
+WebRTC alive for nothing, uses a desktop-sized resource cache,
+and gives the web process no memory-pressure limit.
+
+Apply a low-resource profile once when the web view is created:
+extras/prefetch/auditing/offline-cache/html5-db/fullscreen/
+smooth-scroll/media-stream/webrtc/file-access off, autoplay
+needs a user gesture, cache model DOCUMENT_BROWSER, and a
+memory-pressure limit scaled from total RAM
+(clamp(totalRAM/3, 128, 256) MB). Media, MSE, EME, WebGL,
+WebAudio and page cache stay on: compatibility is not traded
+away, only desktop baggage is dropped.
+
+Header-only like the userAgent patch before it, hooked into
+the same webViewCreated path, so it does not depend on
+WPEQtViewPrivate or createWebView() internals.
+
+Upstream-Status: Pending
+
+---
+ Source/WebKit/UIProcess/API/qt/WPEQtView.h | 71 ++++++++++++++++++++++
+ 1 file changed, 71 insertions(+)
+
+diff --git a/Source/WebKit/UIProcess/API/qt/WPEQtView.h b/Source/WebKit/UIProcess/API/qt/WPEQtView.h
+--- a/Source/WebKit/UIProcess/API/qt/WPEQtView.h
++++ b/Source/WebKit/UIProcess/API/qt/WPEQtView.h
+@@ -23,6 +23,9 @@
+ #include <QQuickItem>
+ #include <QUrl>
+ 
++#include <algorithm>
++#include <cstdio>
++
+ #include <wpe/webkit.h>
+ 
+ #if defined(QT_WPE_LIBRARY)
+@@ -143,6 +146,7 @@
+         WebKitWebView* view = webView();
+         if (!view)
+             return;
++        applyLowResourceSettings(view);
+         if (WebKitSettings* settings = webkit_web_view_get_settings(view)) {
+             // nullptr restores the engine default.
+             webkit_settings_set_user_agent(settings,
+@@ -151,6 +155,68 @@
+         }
+     }
+ 
++    // Watch-sized screens have watch-sized RAM (512MB-1GB), so
++    // the desktop defaults are wrong here: inspector machinery,
++    // prefetch/auditing, offline cache and WebRTC stay off, the
++    // cache model is the small one, and the web process gets a
++    // memory-pressure limit scaled from total RAM. Media, MSE,
++    // EME, WebGL and WebAudio stay on -- compatibility is not
++    // the thing being traded away. Applied once, when the view
++    // is created (via the userAgent hook above).
++    void applyLowResourceSettings(WebKitWebView* view)
++    {
++        if (m_lowResourceApplied)
++            return;
++        m_lowResourceApplied = true;
++        if (WebKitSettings* settings = webkit_web_view_get_settings(view)) {
++            webkit_settings_set_enable_developer_extras(settings, FALSE);
++            webkit_settings_set_enable_dns_prefetching(settings, FALSE);
++            webkit_settings_set_enable_hyperlink_auditing(settings, FALSE);
++            webkit_settings_set_enable_offline_web_application_cache(settings, FALSE);
++            webkit_settings_set_enable_html5_database(settings, FALSE);
++            webkit_settings_set_javascript_can_open_windows_automatically(settings, FALSE);
++            webkit_settings_set_enable_fullscreen(settings, FALSE);
++            webkit_settings_set_enable_smooth_scrolling(settings, FALSE);
++            webkit_settings_set_enable_media_stream(settings, FALSE);
++            webkit_settings_set_enable_webrtc(settings, FALSE);
++            webkit_settings_set_allow_file_access_from_file_urls(settings, FALSE);
++            webkit_settings_set_allow_universal_access_from_file_urls(settings, FALSE);
++            webkit_settings_set_media_playback_requires_user_gesture(settings, TRUE);
++            webkit_settings_set_enable_mediasource(settings, TRUE);
++            webkit_settings_set_enable_encrypted_media(settings, TRUE);
++            webkit_settings_set_enable_media(settings, TRUE);
++            webkit_settings_set_enable_webaudio(settings, TRUE);
++            webkit_settings_set_enable_webgl(settings, TRUE);
++            webkit_settings_set_enable_page_cache(settings, TRUE);
++            webkit_settings_set_enable_site_specific_quirks(settings, TRUE);
++        }
++        if (WebKitWebContext* context = webkit_web_view_get_context(view))
++            webkit_web_context_set_cache_model(context,
++                WEBKIT_CACHE_MODEL_DOCUMENT_BROWSER);
++        // clamp(totalRAM/3, 128, 256) MB: ~160MB on a 512MB
++        // watch, 256MB at 1GB and up. Broad, not per-device.
++        unsigned totalMB = 512;
++        if (FILE* meminfo = std::fopen("/proc/meminfo", "r")) {
++            unsigned long kb = 0;
++            if (std::fscanf(meminfo, "MemTotal: %lu kB", &kb) == 1 && kb)
++                totalMB = unsigned(kb / 1024);
++            std::fclose(meminfo);
++        }
++        WebKitMemoryPressureSettings* mp =
++            webkit_memory_pressure_settings_new();
++        webkit_memory_pressure_settings_set_memory_limit(mp,
++            std::clamp(totalMB / 3, 128u, 256u));
++        // Order matters: kill > strict > conservative, or the
++        // setters assert against the defaults.
++        webkit_memory_pressure_settings_set_kill_threshold(mp, 0.92);
++        webkit_memory_pressure_settings_set_strict_threshold(mp, 0.75);
++        webkit_memory_pressure_settings_set_conservative_threshold(mp, 0.5);
++        webkit_memory_pressure_settings_set_poll_interval(mp, 10);
++        webkit_network_session_set_memory_pressure_settings(mp);
++        webkit_memory_pressure_settings_free(mp);
++    }
++
++    bool m_lowResourceApplied { false };
+     QString m_userAgent;
+     bool m_userAgentApplyHooked { false };
+ 
