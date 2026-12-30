@@ -22,12 +22,12 @@ WPEQtViewPrivate or createWebView() internals.
 Upstream-Status: Pending
 
 ---
- Source/WebKit/UIProcess/API/qt/WPEQtView.h | 71 ++++++++++++++++++++++
+ Source/WebKit/UIProcess/API/wpe/qt6/WPEQtView.h | 71 ++++++++++++++++++++++
  1 file changed, 71 insertions(+)
 
-diff --git a/Source/WebKit/UIProcess/API/qt/WPEQtView.h b/Source/WebKit/UIProcess/API/qt/WPEQtView.h
---- a/Source/WebKit/UIProcess/API/qt/WPEQtView.h
-+++ b/Source/WebKit/UIProcess/API/qt/WPEQtView.h
+diff --git a/Source/WebKit/UIProcess/API/wpe/qt6/WPEQtView.h b/Source/WebKit/UIProcess/API/wpe/qt6/WPEQtView.h
+--- a/Source/WebKit/UIProcess/API/wpe/qt6/WPEQtView.h
++++ b/Source/WebKit/UIProcess/API/wpe/qt6/WPEQtView.h
 @@ -23,6 +23,9 @@
  #include <QQuickItem>
  #include <QUrl>
