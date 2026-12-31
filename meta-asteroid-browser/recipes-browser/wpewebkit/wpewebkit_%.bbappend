@@ -5,8 +5,7 @@
 # woff2, avif, jpegxl, wpe-platform + wayland); drop the rest below.
 PACKAGECONFIG:remove = "accessibility gamepad speech-synthesis \
     spellcheck webdriver sysprof libbacktrace mediastream \
-    wpe-platform-drm wpe-legacy-api gpu-process remote-inspector \
-    dfg-jit"
+    wpe-platform-drm wpe-legacy-api gpu-process remote-inspector"
 # Headless stays on for the x86 emulator guest only: without Virgil3D
 # its Mesa has no DRM EGL device, so WPE display init has no software
 # fallback and no page can render. Real watches are arm and display
@@ -15,13 +14,14 @@ PACKAGECONFIG:remove = "accessibility gamepad speech-synthesis \
 PACKAGECONFIG:remove:arm = " wpe-platform-headless"
 PACKAGECONFIG:remove:aarch64 = " wpe-platform-headless"
 PACKAGECONFIG:append = " qtwpe geolocation encryptedmedia"
-# The gpu-process/remote-inspector/dfg-jit removals above are the
 # 512MB profile: gpu-process is a whole extra process for crash
-# isolation; remote-inspector is dev-only; dfg-jit is not usable
-# on 32-bit. WebGL/media/MSE/EME stay on (compat). They have to
-# sit in the one :remove list -- a second :remove:append line
-# silently did nothing and the first consolidated build still
-# shipped WPEGPUProcess and the web-inspector dependency.
+# isolation and remote-inspector is dev-only; both are removed
+# in the list above (a separate :remove:append silently does
+# nothing). WebGL/media/MSE/EME stay on (compat).
+# dfg-jit: dropped on x86 only. On arm the 2.52 engine's DFG
+# tier is the whole point of pinning it, and aarch64 uses it
+# too, so it stays there.
+PACKAGECONFIG:remove:x86 = " dfg-jit"
 # wpewebkit 2.54.5 do_configure requires gstreamer-mpegts-1.0
 # (GSTREAMER_MPEGTS_LIBRARIES) with mediasource/video enabled.
 # That library is in gstreamer1.0-plugins-bad, which upstream only
