@@ -83,6 +83,17 @@ signals:
 
 int main(int argc, char *argv[])
 {
+    // Video presentation: WebKit's GStreamer GL sink presents
+    // black frames on the software/SHM path; the non-GL sink
+    // presents correctly with no extra RAM. Set in-process, not
+    // only in the runscript: the invoker booster pre-creates the
+    // view and may not pass runscript env through, but main()
+    // still runs before the QML source (and its WPEView) loads,
+    // and the WebProcess is spawned after that, inheriting this
+    // process's environment. Respect an explicit override.
+    if (!qEnvironmentVariableIsSet("WEBKIT_GST_DISABLE_GL_SINK"))
+        qputenv("WEBKIT_GST_DISABLE_GL_SINK", "1");
+
     QScopedPointer<QGuiApplication> app(AsteroidApp::application(argc, argv));
     QScopedPointer<QQuickView> view(AsteroidApp::createView());
 
