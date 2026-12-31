@@ -32,6 +32,8 @@ PACKAGECONFIG ??= "accessibility avif dfg-jit gbm gpu-process \
                        if bb.utils.contains('BBFILE_COLLECTIONS', 'meta-gnome', True, False, d) \
                        else '' } \
                    unified-builds video webaudio woff2 wpe-legacy-api \
+                   wpe-platform wpe-platform-wayland \
+                   wpe-platform-drm wpe-platform-headless \
                    ${@bb.utils.contains('DISTRO_FEATURES', 'systemd', 'journald', '' ,d)} \
                   "
 
@@ -85,6 +87,21 @@ PACKAGECONFIG[wpe-1-1-api] = "-DENABLE_WPE_1_1_API:BOOL=ON,-DENABLE_WPE_1_1_API:
 
 # Build option for WPE platform API
 PACKAGECONFIG[wpe-platform] = "-DENABLE_WPE_PLATFORM=ON,-DENABLE_WPE_PLATFORM=OFF,libinput libxkbcommon wayland-native"
+
+# Local additions, not in the upstream 2.52 recipe: qtwpe needs
+# the platform API, but the upstream default above only enabled
+# the legacy API and our bbappend removes that, so configure
+# failed with "At least one of ENABLE_WPE_PLATFORM or
+# ENABLE_WPE_LEGACY_API needs to be enabled" (CI run #36). The
+# wayland/drm/headless tokens mirror the 2.54 recipe so the
+# bbappend trim can turn the DRM and headless backends off --
+# without tokens CMake defaults all three backends ON. Same
+# reason for webdriver/spellcheck, which the bbappend removes.
+PACKAGECONFIG[wpe-platform-wayland] = "-DENABLE_WPE_PLATFORM_WAYLAND=ON,-DENABLE_WPE_PLATFORM_WAYLAND=OFF,wayland wayland-protocols"
+PACKAGECONFIG[wpe-platform-drm] = "-DENABLE_WPE_PLATFORM_DRM=ON,-DENABLE_WPE_PLATFORM_DRM=OFF,libinput udev"
+PACKAGECONFIG[wpe-platform-headless] = "-DENABLE_WPE_PLATFORM_HEADLESS=ON,-DENABLE_WPE_PLATFORM_HEADLESS=OFF,"
+PACKAGECONFIG[webdriver] = "-DENABLE_WEBDRIVER=ON,-DENABLE_WEBDRIVER=OFF,"
+PACKAGECONFIG[spellcheck] = "-DENABLE_SPELLCHECK=ON,-DENABLE_SPELLCHECK=OFF,"
 
 EXTRA_OECMAKE = " -DPORT=WPE -G Ninja"
 
