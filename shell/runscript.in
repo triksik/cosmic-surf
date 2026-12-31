@@ -10,6 +10,10 @@ export QT_VIRTUALKEYBOARD_STYLE=watch
 # One malloc arena: glibc per-thread arenas waste RAM on many-core
 # SoCs and fragment the heap in a long-lived browser process.
 export MALLOC_ARENA_MAX=2
+# Video presentation: WebKit's GStreamer GL sink presents black
+# frames on the software/SHM path; the non-GL sink presents
+# correctly with no extra RAM.
+export WEBKIT_GST_DISABLE_GL_SINK=1
 
 # Open-url: invoker --single-instance drops arguments when an
 # instance is already running (it only raises the window), so
