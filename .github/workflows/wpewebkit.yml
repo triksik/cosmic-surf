@@ -146,6 +146,13 @@ jobs:
           grep -E '^(DL_DIR|SSTATE_DIR)' conf/local.conf || \
             printf 'DL_DIR = "%s/downloads"\nSSTATE_DIR = "%s/sstate-cache"\n' \
               "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE" >> conf/local.conf
+          # arm watches get WPE WebKit 2.52.6: last series with a
+          # JavaScriptCore JIT on 32-bit ARM (2.54+ is CLoop-only
+          # there). x86 emulator and any future aarch64 machine
+          # keep the current engine from meta-webkit.
+          if [ "${{ inputs.machine }}" = "qemuarm" ]; then
+            echo 'PREFERRED_VERSION_wpewebkit = "2.52.6"' >> conf/local.conf
+          fi
 
       - name: Allow unprivileged user namespaces (BitBake on ubuntu-24.04)
         run: |
